@@ -1,0 +1,227 @@
+// FitCoach AR - Prisma Schema
+// دليل قاعدة البيانات لتطبيق فيت كوتش
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum Goal {
+  CUTTING // تنشيف
+  BULKING // تضخيم
+  MAINTENANCE // محافظة
+}
+
+enum ActivityLevel {
+  SEDENTARY // خامل
+  LIGHT // نشاط خفيف
+  MODERATE // نشاط متوسط
+  ACTIVE // نشيط
+  VERY_ACTIVE // نشيط جدًا
+}
+
+enum WeightUnit {
+  KG
+  LB
+}
+
+enum ProgramType {
+  PPL // دفع/سحب/رجل
+  UPPER_LOWER // علوي/سفلي
+  FULL_BODY // شامل
+  BRO_SPLIT // عضلة واحدة
+}
+
+enum MuscleGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  LEGS
+  GLUTES
+  ABS
+  CALVES
+  FULL_BODY
+}
+
+enum Equipment {
+  BARBELL
+  DUMBBELL
+  CABLE
+  MACHINE
+  BODYWEIGHT
+  KETTLEBELL
+  BAND
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  passwordHash  String?
+  image         String?
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Onboarding / profile
+  gender          Gender?
+  age             Int?
+  heightCm        Float?
+  weightKg        Float?
+  activityLevel   ActivityLevel?
+  goal            Goal?
+  weightUnitPref  WeightUnit     @default(KG)
+  onboardingDone  Boolean        @default(false)
+
+  programs      Program[]
+  bodyMetrics   BodyMetric[]
+  nutritionLogs NutritionLog[]
+  workoutLogs   WorkoutLog[]
+
+  @@map("users")
+}
+
+model Exercise {
+  id               String      @id @default(cuid())
+  nameAr           String
+  nameEn           String
+  muscleGroup      MuscleGroup
+  secondaryMuscles MuscleGroup[]
+  equipment        Equipment
+  instructionsAr   String[] // خطوات الأداء، كل عنصر خطوة
+  commonMistakesAr String[] // الأخطاء الشائعة
+  videoUrl         String?
+  imageUrl         String?
+  difficulty       String? // مبتدئ / متوسط / متقدم
+  createdAt        DateTime    @default(now())
+
+  alternatives        ExerciseAlternative[] @relation("ExerciseToAlternative")
+  alternativeFor       ExerciseAlternative[] @relation("AlternativeToExercise")
+  programDayExercises ProgramDayExercise[]
+  workoutLogEntries   WorkoutLogEntry[]
+
+  @@map("exercises")
+}
+
+// جدول ربط للتمارين البديلة (many-to-many self relation)
+model ExerciseAlternative {
+  id               String   @id @default(cuid())
+  exerciseId       String
+  alternativeId    String
+  exercise         Exercise @relation("ExerciseToAlternative", fields: [exerciseId], references: [id], onDelete: Cascade)
+  alternative      Exercise @relation("AlternativeToExercise", fields: [alternativeId], references: [id], onDelete: Cascade)
+
+  @@unique([exerciseId, alternativeId])
+  @@map("exercise_alternatives")
+}
+
+model Program {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          ProgramType
+  daysPerWeek   Int
+  durationWeeks Int         @default(12)
+  startDate     DateTime    @default(now())
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  days ProgramDay[]
+
+  @@map("programs")
+}
+
+model ProgramDay {
+  id         String   @id @default(cuid())
+  programId  String
+  program    Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  dayOfWeek  Int // 0 = السبت ... 6 = الجمعة
+  label      String // مثال: "يوم الدفع", "راحة"
+  isRestDay  Boolean  @default(false)
+
+  exercises   ProgramDayExercise[]
+  workoutLogs WorkoutLog[]
+
+  @@map("program_days")
+}
+
+model ProgramDayExercise {
+  id           String     @id @default(cuid())
+  programDayId String
+  programDay   ProgramDay @relation(fields: [programDayId], references: [id], onDelete: Cascade)
+  exerciseId   String
+  exercise     Exercise   @relation(fields: [exerciseId], references: [id])
+  order        Int        @default(0)
+  targetSets   Int
+  targetRepsMin Int
+  targetRepsMax Int
+
+  @@map("program_day_exercises")
+}
+
+model WorkoutLog {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programDayId String?
+  programDay   ProgramDay? @relation(fields: [programDayId], references: [id])
+  date         DateTime    @default(now())
+  completed    Boolean     @default(false)
+  durationMin  Int?
+  caloriesBurned Int?
+
+  entries WorkoutLogEntry[]
+
+  @@map("workout_logs")
+}
+
+model WorkoutLogEntry {
+  id           String     @id @default(cuid())
+  workoutLogId String
+  workoutLog   WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  exerciseId   String
+  exercise     Exercise   @relation(fields: [exerciseId], references: [id])
+  setNumber    Int
+  weight       Float
+  unit         WeightUnit @default(KG)
+  reps         Int
+  completed    Boolean    @default(false)
+
+  @@map("workout_log_entries")
+}
+
+model BodyMetric {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date            DateTime @default(now())
+  weightKg        Float
+  bodyFatPercent  Float?
+
+  @@map("body_metrics")
+}
+
+model NutritionLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @default(now())
+  mealName  String
+  calories  Int
+  proteinG  Int
+  carbsG    Int
+  fatG      Int
+
+  @@map("nutrition_logs")
+}
